@@ -101,3 +101,31 @@ Every run with its settings and results, failures included, newest last. Raw out
   14.5 minutes). 1,200 slots (65.6 KB) would reach 15 minutes; the firmware build (day 4) checks
   how much static RAM the ESP32 has left with Wi-Fi, which decides whether that is affordable.
   Longer outages need flash storage, out of scope for v1.
+
+## 2026-12-02: experiment 3, a flaky link
+
+- **Command.** `python experiments/flaky_link.py`. node-sim (Release, 900-slot buffer) for two
+  simulated hours per row, with random network drops of 1 to 5 s at exponentially distributed
+  intervals (seeded), against a local broker and the ingestor.
+- **First version of the table** counted only readings in flight at the moment of a drop; it was
+  0 in almost every row, which hid the real difference (below). Rerun with the readings taken
+  while the link was down.
+
+| mean time between drops s | connections | taken while down (lost without a buffer) | in flight at a drop (resent) | duplicates removed | delivered | unexplained |
+|---|---|---|---|---|---|---|
+| 600 | 17 | 48 | 0 | 0 | 7200 of 7200 | 0 |
+| 300 | 26 | 77 | 0 | 0 | 7200 of 7200 | 0 |
+| 120 | 66 | 195 | 0 | 0 | 7200 of 7200 | 0 |
+| 60 | 112 | 357 | 0 | 0 | 7200 of 7200 | 0 |
+| 30 | 208 | 679 | 2 | 2 | 7200 of 7200 | 0 |
+
+**Reading.**
+- Every reading arrived at every drop rate, through up to 208 reconnections in two hours, with
+  0 unexplained gaps.
+- What the buffer saves is the readings taken while the link is down: 48 to 679 of 7,200 (up to
+  9.4%). A node that sends each reading once as it is taken (the earlier telemetry-iot-engine's
+  design, or MQTT QoS 0 without a buffer) loses all of them.
+- QoS 1's own contribution is small here: a round trip to the broker is far shorter than the
+  one-second reading interval, so a drop almost never catches a reading in flight (2 in the
+  worst row, resent with DUP and removed by the ingestor). On a slow or congested link that
+  number grows; QoS 1 costs one PUBACK per reading.

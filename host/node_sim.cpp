@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,7 @@ struct Options {
   long long epoch_ms = 1'798'761'600'000LL;  // 2027-01-01T00:00:00Z
   std::vector<Outage> outages;
   sim::Fault fault;
+  double flaky_mean_s = 0;  // > 0: short random drops (1 to 5 s) about this often
 };
 
 sim::FaultKind parse_kind(const std::string& k) {
@@ -60,12 +62,21 @@ int run(const Options& o) {
   gh::Uplink<N> uplink(client, topic.c_str());
   gh::Controller controller;
   sim::Greenhouse greenhouse(o.seed);
-  const auto& outages = o.outages;
+  auto outages = o.outages;
+  if (o.flaky_mean_s > 0) {  // a weak link: drops at random (exponential gaps), seeded
+    std::mt19937 rng(o.seed + 1000);
+    std::exponential_distribution<double> gap(1.0 / o.flaky_mean_s);
+    std::uniform_int_distribution<uint32_t> len(1, 5);
+    for (double at = gap(rng); at < o.hours * 3600; at += gap(rng)) {
+      const auto from = static_cast<uint32_t>(at);
+      outages.push_back({from, from + len(rng)});
+    }
+  }
   const auto& fault = o.fault;
   // Replay: simulated seconds from the end of the last outage until the backlog is empty.
   uint32_t last_outage_end = 0, replay_s = 0;
   for (const auto& out : outages) last_outage_end = std::max(last_outage_end, out.to_s);
-  bool replayed = outages.empty();
+  bool replayed = outages.empty() || o.flaky_mean_s > 0;
 
   bool fan = false, pump = false;
   const auto seconds = static_cast<uint32_t>(o.hours * 3600);
@@ -150,6 +161,8 @@ int main(int argc, char** argv) {
       const auto c = v.find(':');
       const auto from = static_cast<uint32_t>(std::stoul(v.substr(0, c)));
       o.outages.push_back({from, from + static_cast<uint32_t>(std::stoul(v.substr(c + 1)))});
+    } else if (k == "--flaky") {
+      o.flaky_mean_s = std::stod(v);
     } else if (k == "--buffer") {
       buffer = std::stoul(v);
     } else if (k == "--fault") {
