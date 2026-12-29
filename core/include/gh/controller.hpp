@@ -62,13 +62,13 @@ struct Settings {
 class Controller {
  public:
   explicit Controller(const Settings& s = Settings{})
-      : fan_band_(s.fan_on_c, s.fan_off_c),
-        hot_(s.hot_c, s.hot_clear_c),
-        very_hot_(s.very_hot_c, s.very_hot_clear_c),
-        humid_(s.humid_pct, s.humid_clear_pct),
-        refill_(s.refill_on_mm, s.refill_off_mm),
-        low_(s.tank_low_mm, s.tank_low_clear_mm),
-        dry_(s.tank_dry_mm, s.tank_dry_clear_mm),
+      : fan_band_(Hysteresis::rising(s.fan_on_c, s.fan_off_c)),
+        hot_(Hysteresis::rising(s.hot_c, s.hot_clear_c)),
+        very_hot_(Hysteresis::rising(s.very_hot_c, s.very_hot_clear_c)),
+        humid_(Hysteresis::rising(s.humid_pct, s.humid_clear_pct)),
+        refill_(Hysteresis::falling(s.refill_on_mm, s.refill_off_mm)),
+        low_(Hysteresis::falling(s.tank_low_mm, s.tank_low_clear_mm)),
+        dry_(Hysteresis::falling(s.tank_dry_mm, s.tank_dry_clear_mm)),
         fan_(s.fan_min_on_ms, s.fan_min_off_ms),
         pump_(s.pump_min_on_ms, s.pump_min_off_ms),
         temp_check_(s.temp),

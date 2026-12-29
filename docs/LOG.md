@@ -60,3 +60,16 @@ Real bugs (symptom, root cause, fix, lesson) and failed ideas (with numbers), ne
 - **Lesson.** Retry backoff extends every outage by up to its cap; size buffers for the outage
   the device experiences, not the one the network has. The gap accounting did its job: the loss
   was visible and explained, not silent.
+
+## 2 Dec 2026: with no hysteresis band the fan ran only when it was cool
+
+- **Symptom.** Experiment 1 swept the fan's band from 0 to 4 degrees. Every band above 0 kept the
+  greenhouse below 32 degrees; a band of 0 (fan on and off at the same 30 degrees, a setting a
+  grower could well choose) gave 282 minutes a day above 35 degrees and a peak of 39.1.
+- **Root cause.** `Hysteresis` inferred its direction from its two levels: rising when on > off,
+  falling otherwise. With on == off it decided "falling" and switched the fan on below 30 and off
+  above it: exactly backwards.
+- **Fix.** The direction is stated (`Hysteresis::rising`, `Hysteresis::falling`), never inferred.
+  `Hysteresis.NoBandKeepsItsDirection` covers it.
+- **Lesson.** Do not infer intent from values that can legitimately be equal. The unit tests
+  only used sensible bands; the sweep tried the edge.

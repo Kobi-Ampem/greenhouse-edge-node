@@ -5,17 +5,22 @@
 namespace gh {
 
 // A threshold with two levels, so a value hovering near one level cannot flip the output on
-// every reading. Rising (on > off), for "too hot": active from `on` upward, inactive again
-// only at `off` or below. Falling (on < off), for "tank too low": active from `on` downward,
-// inactive again only at `off` or above.
+// every reading. Rising, for "too hot": active from `on` upward, inactive again only at `off`
+// or below. Falling, for "tank too low": active from `on` downward, inactive again only at
+// `off` or above. The direction is stated, never inferred from which level is larger: with
+// on == off (no band) inference would pick the wrong one and run a fan only when it is cool
+// (docs/LOG.md).
 //
 // Values are float: the ESP32's FPU does single precision in hardware, double in software.
 class Hysteresis {
  public:
-  constexpr Hysteresis(float on, float off) : on_(on), off_(off) {}
+  enum class Direction { Rising, Falling };
+
+  static constexpr Hysteresis rising(float on, float off) { return Hysteresis(Direction::Rising, on, off); }
+  static constexpr Hysteresis falling(float on, float off) { return Hysteresis(Direction::Falling, on, off); }
 
   bool update(float value) {
-    const bool rising = on_ > off_;
+    const bool rising = dir_ == Direction::Rising;
     if (!active_) {
       active_ = rising ? value >= on_ : value <= on_;
     } else {
@@ -27,6 +32,9 @@ class Hysteresis {
   bool active() const { return active_; }
 
  private:
+  constexpr Hysteresis(Direction d, float on, float off) : dir_(d), on_(on), off_(off) {}
+
+  Direction dir_;
   float on_;
   float off_;
   bool active_ = false;
