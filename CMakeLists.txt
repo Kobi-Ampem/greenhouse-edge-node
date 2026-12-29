@@ -28,7 +28,7 @@ set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 enable_testing()
-file(GLOB GH_TESTS CONFIGURE_DEPENDS core/tests/*_test.cpp)
+file(GLOB GH_TESTS CONFIGURE_DEPENDS core/tests/*_test.cpp host/tests/*_test.cpp)
 add_executable(core_tests ${GH_TESTS})
 target_link_libraries(core_tests PRIVATE gh_core gh_warnings GTest::gtest_main)
 target_compile_definitions(core_tests PRIVATE GOLDEN_RECORD="${CMAKE_SOURCE_DIR}/core/tests/golden_record.json")
