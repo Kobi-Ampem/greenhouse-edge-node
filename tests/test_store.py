@@ -70,3 +70,15 @@ def test_node_to_storage(broker, tsdbd):
     assert len(points) > 890  # a few ultrasonic reads fail (null) by design: ~0.5%
     assert ing.report()["node01/boot1"]["unexplained"] == 0
     store.close()
+
+
+def test_dashboard_renders_every_chart(tsdbd):
+    from ingest import dashboard
+    s = TsdbStore(tsdbd)
+    for i in range(10):
+        s.write(reading(i, 1_000 + i * 1_000, temp=24.0 + i))
+    s.sync()
+    page = dashboard.render(s, "node01", 0, 100_000)
+    assert page.count("<svg") == 4
+    assert "latest 33" in page and "<script" not in page
+    s.close()
