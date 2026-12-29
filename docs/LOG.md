@@ -45,3 +45,18 @@ Real bugs (symptom, root cause, fix, lesson) and failed ideas (with numbers), ne
   simulated minutes in 0.35 s.
 - **Lesson.** Simulated time is only valid if every external party lives on the same clock;
   anything real (a broker, a disk) has to be waited for.
+
+## 2 Dec 2026: failed assumption, a 10-minute buffer for a 10-minute outage
+
+- **What I assumed.** The scope asks that every reading of a 10-minute outage survive; at one
+  reading a second, a 600-slot buffer looked exactly right.
+- **Numbers.** End to end (node-sim, real broker, ingestor), a 600-second outage lost readings
+  600 to 607: 1,792 of 1,800 delivered, 8 dropped, all 8 reported by the node, so 0
+  unexplained. The drops happened after the network came back: during the outage the
+  reconnect backoff had grown to its 32-second cap, so the node reconnected up to 32 s late,
+  while still taking a reading every second.
+- **Fix.** The buffer must cover the outage plus the reconnect backoff plus the replay time:
+  720 slots (12 minutes) for now, sized properly in experiment 2.
+- **Lesson.** Retry backoff extends every outage by up to its cap; size buffers for the outage
+  the device experiences, not the one the network has. The gap accounting did its job: the loss
+  was visible and explained, not silent.

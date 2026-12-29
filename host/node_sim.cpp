@@ -19,8 +19,10 @@
 
 namespace {
 
-// Ten minutes of one reading a second, as the scope asks; experiment 2 checks the RAM it costs.
-constexpr std::size_t kBuffer = 600;
+// One reading a second. A 10-minute outage needs more than 600 slots: the node reconnects up
+// to one backoff cap (32 s) after the network returns, and the buffer keeps filling meanwhile
+// (docs/LOG.md). 12 minutes for now; experiment 2 sizes it against the ESP32's RAM.
+constexpr std::size_t kBuffer = 720;
 
 struct Outage {
   uint32_t from_s, to_s;
