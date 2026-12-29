@@ -13,3 +13,15 @@ jobs:
       - run: sudo apt-get install -y ninja-build
       - name: Core tests with sanitizers and warnings as errors
         run: make test
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+      - run: pip install platformio
+      - name: Build the ESP32 firmware
+        run: pio run -d firmware

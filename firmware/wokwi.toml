@@ -1,0 +1,5 @@
+# Wokwi runs the real firmware built by PlatformIO (pio run -d firmware).
+[wokwi]
+version = 1
+firmware = '.pio/build/esp32dev/firmware.bin'
+elf = '.pio/build/esp32dev/firmware.elf'

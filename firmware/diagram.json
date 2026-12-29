@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "author": "Kobi Ampem Afriyie",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-dht22", "id": "dht", "top": -120, "left": -150, "attrs": { "temperature": "26", "humidity": "70" } },
+    { "type": "wokwi-hc-sr04", "id": "tank", "top": -140, "left": 60, "attrs": { "distance": "60" } },
+    { "type": "wokwi-photoresistor-sensor", "id": "light", "top": 220, "left": -250, "attrs": {} },
+    { "type": "wokwi-relay-module", "id": "fan", "top": 40, "left": 230, "attrs": {} },
+    { "type": "wokwi-relay-module", "id": "pump", "top": 120, "left": 230, "attrs": {} },
+    { "type": "wokwi-led", "id": "green", "top": 230, "left": 200, "attrs": { "color": "green" } },
+    { "type": "wokwi-led", "id": "yellow", "top": 230, "left": 240, "attrs": { "color": "yellow" } },
+    { "type": "wokwi-led", "id": "red", "top": 230, "left": 280, "attrs": { "color": "red" } },
+    { "type": "wokwi-resistor", "id": "r1", "top": 300, "left": 190, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r2", "top": 300, "left": 230, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r3", "top": 300, "left": 270, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-buzzer", "id": "buzzer", "top": 230, "left": 340, "attrs": { "volume": "0.2" } },
+    { "type": "wokwi-lcd1602", "id": "lcd", "top": -150, "left": 230, "attrs": { "pins": "i2c" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "dht:VCC", "esp:3V3", "red", [] ],
+    [ "dht:GND", "esp:GND.1", "black", [] ],
+    [ "dht:SDA", "esp:15", "green", [] ],
+
+    [ "tank:VCC", "esp:5V", "red", [] ],
+    [ "tank:GND", "esp:GND.2", "black", [] ],
+    [ "tank:TRIG", "esp:5", "orange", [] ],
+    [ "tank:ECHO", "esp:18", "purple", [] ],
+
+    [ "light:VCC", "esp:3V3", "red", [] ],
+    [ "light:GND", "esp:GND.1", "black", [] ],
+    [ "light:AO", "esp:34", "blue", [] ],
+
+    [ "fan:VCC", "esp:5V", "red", [] ],
+    [ "fan:GND", "esp:GND.2", "black", [] ],
+    [ "fan:IN", "esp:26", "cyan", [] ],
+    [ "pump:VCC", "esp:5V", "red", [] ],
+    [ "pump:GND", "esp:GND.2", "black", [] ],
+    [ "pump:IN", "esp:27", "cyan", [] ],
+
+    [ "green:A", "esp:25", "green", [] ],
+    [ "green:C", "r1:1", "black", [] ],
+    [ "r1:2", "esp:GND.3", "black", [] ],
+    [ "yellow:A", "esp:33", "yellow", [] ],
+    [ "yellow:C", "r2:1", "black", [] ],
+    [ "r2:2", "esp:GND.3", "black", [] ],
+    [ "red:A", "esp:32", "red", [] ],
+    [ "red:C", "r3:1", "black", [] ],
+    [ "r3:2", "esp:GND.3", "black", [] ],
+
+    [ "buzzer:2", "esp:13", "magenta", [] ],
+    [ "buzzer:1", "esp:GND.3", "black", [] ],
+
+    [ "lcd:VCC", "esp:5V", "red", [] ],
+    [ "lcd:GND", "esp:GND.2", "black", [] ],
+    [ "lcd:SDA", "esp:21", "green", [] ],
+    [ "lcd:SCL", "esp:22", "blue", [] ]
+  ],
+  "dependencies": {}
+}

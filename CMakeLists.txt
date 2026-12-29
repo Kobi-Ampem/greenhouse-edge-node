@@ -28,8 +28,17 @@ set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 enable_testing()
-file(GLOB GH_TESTS CONFIGURE_DEPENDS core/tests/*_test.cpp)
+file(GLOB GH_TESTS CONFIGURE_DEPENDS core/tests/*_test.cpp host/tests/*_test.cpp)
 add_executable(core_tests ${GH_TESTS})
 target_link_libraries(core_tests PRIVATE gh_core gh_warnings GTest::gtest_main)
+target_compile_definitions(core_tests PRIVATE GOLDEN_RECORD="${CMAKE_SOURCE_DIR}/core/tests/golden_record.json")
 include(GoogleTest)
 gtest_discover_tests(core_tests)
+
+# The node on Linux: the same core against the greenhouse model and a real MQTT broker.
+add_executable(node-sim host/node_sim.cpp)
+target_link_libraries(node-sim PRIVATE gh_core gh_warnings)
+
+# Experiments (experiments/RESULTS.md).
+add_executable(control-sweep host/experiments/control_sweep.cpp)
+target_link_libraries(control-sweep PRIVATE gh_core gh_warnings)

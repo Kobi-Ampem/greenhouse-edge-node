@@ -1,0 +1,20 @@
+include("/home/aang/afia/Projects/ms-profile-projects/_workshop/greenhouse-edge-node/.venv/lib/python3.12/site-packages/cmake/data/share/cmake-4.5/Modules/GoogleTestAddTests.cmake")
+gtest_discover_tests_impl(
+  TEST_TARGET [==[core_tests]==]
+  TEST_EXECUTABLE [==[/home/aang/afia/Projects/ms-profile-projects/_workshop/greenhouse-edge-node/build-rel/core_tests]==]
+  TEST_EXECUTOR [==[]==]
+  TEST_WORKING_DIR [==[/home/aang/afia/Projects/ms-profile-projects/_workshop/greenhouse-edge-node/build-rel]==]
+  TEST_EXTRA_ARGS [==[]==]
+  TEST_PROPERTIES [==[]==]
+  TEST_PREFIX [==[]==]
+  TEST_SUFFIX [==[]==]
+  TEST_FILTER [==[]==]
+  NO_PRETTY_TYPES [==[FALSE]==]
+  NO_PRETTY_VALUES [==[FALSE]==]
+  TEST_LIST [==[core_tests_TESTS]==]
+  CTEST_FILE [==[/home/aang/afia/Projects/ms-profile-projects/_workshop/greenhouse-edge-node/build-rel/core_tests_e3b0c442_tests.cmake]==]
+  TEST_DISCOVERY_TIMEOUT [==[5]==]
+  TEST_DISCOVERY_EXTRA_ARGS [==[]==]
+  TEST_XML_OUTPUT_DIR [==[]==]
+  TEST_JSON_OUTPUT_DIR [==[/home/aang/afia/Projects/ms-profile-projects/_workshop/greenhouse-edge-node/build-rel]==]
+)
