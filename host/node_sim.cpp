@@ -21,11 +21,21 @@ namespace {
 
 // One reading a second. A 10-minute outage needs more than 600 slots: the node reconnects up
 // to one backoff cap (32 s) after the network returns, and the buffer keeps filling meanwhile
-// (docs/LOG.md). 12 minutes for now; experiment 2 sizes it against the ESP32's RAM.
-constexpr std::size_t kBuffer = 720;
+// (docs/LOG.md). The default is set by experiment 2; --buffer picks another compiled size.
+constexpr std::size_t kDefaultBuffer = 720;
 
 struct Outage {
   uint32_t from_s, to_s;
+};
+
+struct Options {
+  std::string host = "127.0.0.1", device = "node01";
+  uint16_t port = 1883;
+  double hours = 1;
+  uint32_t boot = 1, seed = 1;
+  long long epoch_ms = 1'798'761'600'000LL;  // 2027-01-01T00:00:00Z
+  std::vector<Outage> outages;
+  sim::Fault fault;
 };
 
 sim::FaultKind parse_kind(const std::string& k) {
@@ -41,74 +51,46 @@ sim::FaultKind parse_kind(const std::string& k) {
 
 }  // namespace
 
-int main(int argc, char** argv) {
-  std::string host = "127.0.0.1", device = "node01";
-  uint16_t port = 1883;
-  double hours = 1;
-  uint32_t boot = 1, seed = 1;
-  long long epoch_ms = 1'798'761'600'000LL;  // 2027-01-01T00:00:00Z
-  std::vector<Outage> outages;
-  sim::Fault fault;
-  for (int i = 1; i + 1 < argc; i += 2) {
-    const std::string k = argv[i], v = argv[i + 1];
-    if (k == "--broker") {
-      host = v.substr(0, v.find(':'));
-      port = static_cast<uint16_t>(std::stoi(v.substr(v.find(':') + 1)));
-    } else if (k == "--device") {
-      device = v;
-    } else if (k == "--hours") {
-      hours = std::stod(v);
-    } else if (k == "--boot") {
-      boot = static_cast<uint32_t>(std::stoul(v));
-    } else if (k == "--seed") {
-      seed = static_cast<uint32_t>(std::stoul(v));
-    } else if (k == "--epoch-ms") {
-      epoch_ms = std::stoll(v);
-    } else if (k == "--outage") {
-      const auto c = v.find(':');
-      const auto from = static_cast<uint32_t>(std::stoul(v.substr(0, c)));
-      outages.push_back({from, from + static_cast<uint32_t>(std::stoul(v.substr(c + 1)))});
-    } else if (k == "--fault") {
-      const auto a = v.find(':'), b = v.find(':', a + 1);
-      fault = {parse_kind(v.substr(0, a)), static_cast<uint32_t>(std::stoul(v.substr(a + 1, b - a - 1))),
-               static_cast<uint32_t>(std::stoul(v.substr(b + 1)))};
-    } else {
-      std::fprintf(stderr, "node-sim: unknown option %s\n", k.c_str());
-      return 2;
-    }
-  }
-  const std::string status = "gh/" + device + "/status", topic = "gh/" + device + "/r";
-  PosixTransport net(host, port);
-  gh::mqtt::Client client(net, {device.c_str(), status.c_str()});
-  gh::Uplink<kBuffer> uplink(client, topic.c_str());
+template <std::size_t N>
+int run(const Options& o) {
+  const std::string status = "gh/" + o.device + "/status", topic = "gh/" + o.device + "/r";
+  PosixTransport net(o.host, o.port);
+  gh::mqtt::Client client(net, {o.device.c_str(), status.c_str()});
+  gh::Uplink<N> uplink(client, topic.c_str());
   gh::Controller controller;
-  sim::Greenhouse greenhouse(seed);
+  sim::Greenhouse greenhouse(o.seed);
+  const auto& outages = o.outages;
+  const auto& fault = o.fault;
+  // Replay: simulated seconds from the end of the last outage until the backlog is empty.
+  uint32_t last_outage_end = 0, replay_s = 0;
+  for (const auto& out : outages) last_outage_end = std::max(last_outage_end, out.to_s);
+  bool replayed = outages.empty();
 
   bool fan = false, pump = false;
-  const auto seconds = static_cast<uint32_t>(hours * 3600);
+  const auto seconds = static_cast<uint32_t>(o.hours * 3600);
   uint32_t outage_s = 0;
   for (uint32_t t = 0; t < seconds; t++) {
     bool down = false;
-    for (const auto& o : outages) down = down || (t >= o.from_s && t < o.to_s);
+    for (const auto& w : outages) down = down || (t >= w.from_s && t < w.to_s);
     net.down = down;
     outage_s += down;
     greenhouse.step(t, fan, pump, fault);
     const auto r = greenhouse.read(t, fault);
     const uint32_t now = t * 1'000u;
-    const auto o = controller.step({r.temp_c, r.humidity_pct, r.tank_mm, r.light_raw, now});
-    fan = o.fan;
-    pump = o.pump;
+    const auto out = controller.step({r.temp_c, r.humidity_pct, r.tank_mm, r.light_raw, now});
+    fan = out.fan;
+    pump = out.pump;
     gh::Record rec;
-    rec.boot = boot;
+    rec.boot = o.boot;
     rec.seq = t;
     rec.uptime_ms = now;
-    rec.epoch_ms = epoch_ms + now;
+    rec.epoch_ms = o.epoch_ms + now;
     rec.temp_c = r.temp_c;
     rec.humidity_pct = r.humidity_pct;
     rec.tank_level_mm = r.tank_mm;
     rec.light_raw = r.light_raw;
-    rec.state = static_cast<uint8_t>(o.state);
-    rec.alarms = o.alarms;
+    rec.state = static_cast<uint8_t>(out.state);
+    rec.alarms = out.alarms;
     rec.fan = fan;
     rec.pump = pump;
     uplink.add(rec);
@@ -123,6 +105,10 @@ int main(int argc, char** argv) {
         net.wait_readable(20);
       }
     }
+    if (!replayed && t >= last_outage_end && uplink.pending() <= 1) {
+      replayed = true;
+      replay_s = t - last_outage_end;
+    }
   }
   // Drain what is left (simulated time keeps running, the network is up).
   net.down = false;
@@ -133,8 +119,58 @@ int main(int argc, char** argv) {
   }
   client.disconnect();
   std::printf("{\"readings\":%u,\"delivered\":%u,\"dropped\":%u,\"resent\":%u,\"pending\":%zu,"
-              "\"connects\":%u,\"outage_s\":%u,\"fan_switches\":%u,\"pump_switches\":%u}\n",
+              "\"connects\":%u,\"outage_s\":%u,\"fan_switches\":%u,\"pump_switches\":%u,"
+              "\"buffer\":%zu,\"replay_s\":%d}\n",
               seconds, uplink.delivered(), uplink.dropped(), uplink.resent(), uplink.pending(), client.connects(),
-              outage_s, controller.fan().switches(), controller.pump().switches());
+              outage_s, controller.fan().switches(), controller.pump().switches(), N,
+              replayed ? static_cast<int>(replay_s) : -1);
   return uplink.pending() == 0 ? 0 : 1;
+}
+
+int main(int argc, char** argv) {
+  Options o;
+  std::size_t buffer = kDefaultBuffer;
+  for (int i = 1; i + 1 < argc; i += 2) {
+    const std::string k = argv[i], v = argv[i + 1];
+    if (k == "--broker") {
+      o.host = v.substr(0, v.find(':'));
+      o.port = static_cast<uint16_t>(std::stoi(v.substr(v.find(':') + 1)));
+    } else if (k == "--device") {
+      o.device = v;
+    } else if (k == "--hours") {
+      o.hours = std::stod(v);
+    } else if (k == "--boot") {
+      o.boot = static_cast<uint32_t>(std::stoul(v));
+    } else if (k == "--seed") {
+      o.seed = static_cast<uint32_t>(std::stoul(v));
+    } else if (k == "--epoch-ms") {
+      o.epoch_ms = std::stoll(v);
+    } else if (k == "--outage") {
+      const auto c = v.find(':');
+      const auto from = static_cast<uint32_t>(std::stoul(v.substr(0, c)));
+      o.outages.push_back({from, from + static_cast<uint32_t>(std::stoul(v.substr(c + 1)))});
+    } else if (k == "--buffer") {
+      buffer = std::stoul(v);
+    } else if (k == "--fault") {
+      const auto a = v.find(':'), b = v.find(':', a + 1);
+      o.fault = {parse_kind(v.substr(0, a)), static_cast<uint32_t>(std::stoul(v.substr(a + 1, b - a - 1))),
+               static_cast<uint32_t>(std::stoul(v.substr(b + 1)))};
+    } else {
+      std::fprintf(stderr, "node-sim: unknown option %s\n", k.c_str());
+      return 2;
+    }
+  }
+  switch (buffer) {
+    case 60: return run<60>(o);
+    case 300: return run<300>(o);
+    case 600: return run<600>(o);
+    case 720: return run<720>(o);
+    case 900: return run<900>(o);
+    case 1200: return run<1200>(o);
+    case 1800: return run<1800>(o);
+    case 3600: return run<3600>(o);
+    default:
+      std::fprintf(stderr, "node-sim: --buffer must be 60, 300, 600, 720, 900, 1200, 1800 or 3600\n");
+      return 2;
+  }
 }
