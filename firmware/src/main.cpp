@@ -9,11 +9,13 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
+#include <esp_task_wdt.h>
 #include <WiFi.h>
 #include <sys/time.h>
 
 #include "board.hpp"
 #include "gh/controller.hpp"
+#include "gh/heartbeat.hpp"
 #include "gh/record.hpp"
 #include "gh/uplink.hpp"
 #include "gh/version.hpp"
@@ -47,6 +49,18 @@ constexpr std::size_t kBuffer = 900;
 
 QueueHandle_t samples;
 SemaphoreHandle_t uplink_lock;
+
+// Watchdogs, two layers. Sensing and control are on the hardware task watchdog (5 s): if either
+// hangs, the chip resets. The network task may block for seconds in a connect, so it reports to
+// a heartbeat monitor with a 30 s allowance instead; the monitor resets the chip if it lapses.
+enum Task : std::size_t { kNetwork = 0 };
+gh::Heartbeats<1> heartbeats({30'000});
+portMUX_TYPE beat_lock = portMUX_INITIALIZER_UNLOCKED;
+void beat(std::size_t task) {
+  portENTER_CRITICAL(&beat_lock);
+  heartbeats.beat(task, millis());
+  portEXIT_CRITICAL(&beat_lock);
+}
 gh::Controller controller;
 uint32_t boot_count = 0;
 uint32_t seq = 0;
@@ -77,8 +91,10 @@ uint32_t next_boot() {
 // Reads every sensor once a second, on a fixed schedule: vTaskDelayUntil keeps the period
 // exact even though a DHT22 read takes several milliseconds.
 void sensing_task(void*) {
+  esp_task_wdt_add(nullptr);
   TickType_t wake = xTaskGetTickCount();
   for (;;) {
+    esp_task_wdt_reset();
     Sample s;
     s.temp_c = board::dht.readTemperature();   // NaN on a failed read
     s.humidity_pct = board::dht.readHumidity();
@@ -109,9 +125,12 @@ void show(const Sample& s, const gh::Outputs& o) {
 }
 
 void control_task(void*) {
+  esp_task_wdt_add(nullptr);
   for (;;) {
+    esp_task_wdt_reset();
     Sample s;
-    if (xQueueReceive(samples, &s, portMAX_DELAY) != pdTRUE) continue;
+    // Wait at most 2 s, so a quiet queue (sensing stalled) does not look like control hanging.
+    if (xQueueReceive(samples, &s, pdMS_TO_TICKS(2'000)) != pdTRUE) continue;
     const gh::Outputs o = controller.step({s.temp_c, s.humidity_pct, s.tank_mm, s.light_raw, s.ms});
     show(s, o);
     gh::Record r;
@@ -140,6 +159,7 @@ void network_task(void*) {
   WiFi.begin(GH_WIFI_SSID, GH_WIFI_PASS);
   configTime(0, 0, "pool.ntp.org");  // UTC, which is also Ghana time
   for (;;) {
+    beat(kNetwork);
     if (WiFi.status() != WL_CONNECTED) WiFi.reconnect();
     // The lock is held through poll(), which may include a TCP connect of up to 3 s. Control
     // then waits; the 8-deep sample queue covers 8 s, so sensing never stops. A finer lock
@@ -159,7 +179,8 @@ void setup() {
   Serial.printf("greenhouse-edge-node %s\n", gh::kVersion);
   board::begin();
   boot_count = next_boot();
-  Serial.printf("boot %u\n", boot_count);
+  Serial.printf("boot %u, last reset reason %d\n", boot_count, static_cast<int>(esp_reset_reason()));
+  esp_task_wdt_init(5, true);  // 5 s, then panic and reset
   samples = xQueueCreate(8, sizeof(Sample));
   uplink_lock = xSemaphoreCreateMutex();
   // Sensing outranks control, so readings stay on schedule; both run on core 1 (Wi-Fi uses 0).
@@ -168,4 +189,15 @@ void setup() {
   xTaskCreatePinnedToCore(network_task, "network", 8192, nullptr, 1, nullptr, 0);
 }
 
-void loop() { vTaskDelete(nullptr); }  // the Arduino loop task is not needed
+// The Arduino loop task checks the heartbeats once a second.
+void loop() {
+  portENTER_CRITICAL(&beat_lock);
+  const int late = heartbeats.check(millis());
+  portEXIT_CRITICAL(&beat_lock);
+  if (late != gh::Heartbeats<1>::kNone) {
+    Serial.printf("watchdog: task %d stopped, restarting\n", late);
+    delay(100);
+    esp_restart();
+  }
+  delay(1'000);
+}
