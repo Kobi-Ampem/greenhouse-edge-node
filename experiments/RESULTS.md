@@ -129,3 +129,67 @@ Every run with its settings and results, failures included, newest last. Raw out
   one-second reading interval, so a drop almost never catches a reading in flight (2 in the
   worst row, resent with DUP and removed by the ingestor). On a slow or congested link that
   number grows; QoS 1 costs one PUBACK per reading.
+
+## 2026-12-02: experiment 4, anomaly detectors on labelled faults
+
+- **Command.** `python experiments/detector_sweep.py` (about 90 s). node-sim (Release) through the
+  broker and ingestor. Fault runs: 6 simulated hours, the fault from hour 3 to hour 4, seeds 11
+  to 13: a stuck temperature sensor, temperature spikes (+15 C on 5% of reads), temperature drift
+  (+6 C an hour), a tank leak (0.3 mm/s). Clean runs: 24 hours, same seeds, for false alarms
+  (episodes: flags under a minute apart count once).
+- **First run invalid.** It counted flags up to a minute after the fault ended, and the jump when
+  a stuck or drifting sensor snaps back looked like a detection exactly 3,600 s in (every
+  detector "caught" stuck sensors and drift that way). The rerun counts only flags raised while
+  the fault is active.
+
+
+temp_c
+| detector | false alarms per day | temp_stuck caught (median delay s) | temp_spike caught (median delay s) | temp_drift caught (median delay s) |
+|---|---|---|---|---|
+| rules step 2.0 stuck 300 | 0.0 | 3/3 (299) | 3/3 (4) | 0/3 |
+| rules step 2.0 stuck 600 | 0.0 | 3/3 (599) | 3/3 (4) | 0/3 |
+| rules step 3.0 stuck 300 | 0.0 | 3/3 (299) | 3/3 (4) | 0/3 |
+| rules step 3.0 stuck 600 | 0.0 | 3/3 (599) | 3/3 (4) | 0/3 |
+| rules step 5.0 stuck 300 | 0.0 | 3/3 (299) | 3/3 (4) | 0/3 |
+| rules step 5.0 stuck 600 | 0.0 | 3/3 (599) | 3/3 (4) | 0/3 |
+| z-score window 300 z 4.0 | 6.3 | 0/3 | 3/3 (4) | 2/3 (1163) |
+| z-score window 300 z 6.0 | 0.0 | 0/3 | 3/3 (4) | 0/3 |
+| z-score window 300 z 8.0 | 0.0 | 0/3 | 3/3 (4) | 0/3 |
+| z-score window 900 z 4.0 | 7.7 | 0/3 | 3/3 (4) | 1/3 (315) |
+| z-score window 900 z 6.0 | 0.0 | 0/3 | 3/3 (4) | 0/3 |
+| z-score window 900 z 8.0 | 0.0 | 0/3 | 3/3 (4) | 0/3 |
+| EWMA alpha 0.01 k 4.0 | 6.0 | 0/3 | 3/3 (4) | 0/3 |
+| EWMA alpha 0.01 k 6.0 | 0.0 | 0/3 | 3/3 (4) | 0/3 |
+| EWMA alpha 0.01 k 8.0 | 0.0 | 0/3 | 3/3 (4) | 0/3 |
+| EWMA alpha 0.002 k 4.0 | 1.0 | 0/3 | 3/3 (4) | 0/3 |
+| EWMA alpha 0.002 k 6.0 | 0.0 | 0/3 | 3/3 (4) | 0/3 |
+| EWMA alpha 0.002 k 8.0 | 0.0 | 0/3 | 3/3 (4) | 0/3 |
+
+tank_level_mm
+| detector | false alarms per day | tank_leak caught (median delay s) |
+|---|---|---|
+| rate threshold -8.0 mm/min | 412.0 | 3/3 (6) |
+| rate threshold -12.0 mm/min | 189.3 | 3/3 (20) |
+| rate threshold -20.0 mm/min | 0.0 | 3/3 (46) |
+| rate z-score window 900 z 4.0 | 5.7 | 3/3 (37) |
+| rate EWMA alpha 0.002 k 4.0 | 5.3 | 3/3 (39) |
+| rate z-score window 900 z 6.0 | 1.7 | 2/3 (1057) |
+| rate EWMA alpha 0.002 k 6.0 | 0.0 | 0/3 |
+
+**Reading.**
+- A stuck sensor is invisible to statistics (its value is perfectly ordinary); only the "no
+  change for N readings" rule finds it, after N seconds.
+- Spikes are easy: every detector flags them within 4 s.
+- **Drift is not detected.** A slow, steady error moves the rolling mean and the EWMA along with
+  it. The only setting that caught it (z-score, window 300, z 4: 2 of 3, after 19 minutes) also
+  raises 6.3 false alarms a day, mostly when the fan switches and the air cools fast. Catching
+  drift needs something to compare against: a second sensor, or the expected temperature from a
+  model of the greenhouse (v2).
+- Leaks: the tank's level falls about 1.5 mm a minute through irrigation, but readings carry
+  3 mm of noise, so a 60-second difference is noisy. A fixed limit of 20 mm a minute gives 0
+  false alarms and catches every leak in 46 s (median); tighter limits drown in false alarms
+  (189 to 412 a day).
+- **Chosen:** temperature, the rules (jump over 3 C between readings, or 300 identical readings):
+  0 false alarms a day, stuck sensors in 5 minutes, spikes in 4 s. Tank, the rate limit of 20 mm a
+  minute. The z-score and EWMA detectors add nothing on these faults without false alarms; they
+  stay in the code for the comparison.

@@ -73,3 +73,16 @@ Real bugs (symptom, root cause, fix, lesson) and failed ideas (with numbers), ne
   `Hysteresis.NoBandKeepsItsDirection` covers it.
 - **Lesson.** Do not infer intent from values that can legitimately be equal. The unit tests
   only used sensible bands; the sweep tried the edge.
+
+## 2 Dec 2026: failed idea, statistical detectors for a drifting sensor
+
+- **What I tried.** A rolling z-score and an EWMA band on the temperature, expecting them to flag
+  a sensor that slowly drifts away from the truth (+6 C an hour).
+- **Numbers.** Experiment 4: 0 of 3 drifts caught by any setting without false alarms; the one
+  setting that caught 2 of 3 (window 300, z 4) raised 6.3 false alarms a day. My first scoring
+  also counted the moment the fault ended, which made every detector look perfect at exactly
+  3,600 s; fixed to count only flags during the fault.
+- **Why.** Both methods compare a value with the recent past; a slow drift becomes the recent
+  past. They see sudden changes, not slow ones.
+- **Next.** Compare against an independent reference: a second sensor, or a physical model of
+  the expected temperature (the residual drifts even when the reading looks normal). A v2 item.
