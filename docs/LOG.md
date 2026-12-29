@@ -29,3 +29,19 @@ Real bugs (symptom, root cause, fix, lesson) and failed ideas (with numbers), ne
   came. The bug needs the PUBACK already on its way when the drop happens.
 - **Lesson.** A test for a race must make the bad interleaving happen; check it fails without
   the fix.
+
+## 2 Dec 2026: the simulator's clock outran the network
+
+- **Symptom.** The first node-sim run (30 simulated minutes, a 5-minute outage) delivered 600
+  of 1,800 readings and dropped 1,200, in 0.08 s of real time, with one successful connection.
+- **Root cause.** node-sim runs simulated time as fast as it can, and only waited for the broker
+  when a reading was in flight. While the client waited for CONNACK it kept advancing simulated
+  time, so the 5-second CONNACK timeout passed in microseconds of real time, before the broker
+  could answer; the client gave up, backed off and tried again, for the whole run. The buffer
+  filled and dropped readings. Only the final drain (which did wait) delivered the last 600.
+  The firmware was never at risk (its clock is real); the test rig was wrong.
+- **Fix.** Wait in real time whenever the broker owes an answer (200 ms for CONNACK, 20 ms for a
+  PUBACK). Result: 1,800 of 1,800 delivered, 0 dropped, reconnected after the outage; 30
+  simulated minutes in 0.35 s.
+- **Lesson.** Simulated time is only valid if every external party lives on the same clock;
+  anything real (a broker, a disk) has to be waited for.
