@@ -102,3 +102,37 @@ class Rate:
         if len(self.history) <= self.history.maxlen - 1:
             return False
         return self.detector.update(self.history[-1] - self.history[0])
+
+
+class Alerts:
+    """The detectors chosen in experiment 4, per device, turned into alerts. An alert is raised
+    when a condition starts and again only after it has been quiet for `quiet_s` readings, so a
+    stuck sensor gives one alert, not one per second."""
+
+    def __init__(self, quiet_s: int = 300):
+        self.quiet_s = quiet_s
+        self.devices = {}
+        self.last_flag = {}   # (device, kind) -> seq of the last flag
+
+    def _detectors(self):
+        return {
+            "temperature sensor fault (jump or stuck)": ("temp_c", Rules(max_step=3.0, stuck_n=300)),
+            "tank falling fast (leak?)": ("tank_level_mm", Rate(Threshold(low=-20.0), 60)),
+        }
+
+    def update(self, r) -> list[str]:
+        dets = self.devices.setdefault(r.device, self._detectors())
+        out = []
+        for kind, (field, det) in dets.items():
+            if det.update(r.values[field]):
+                key = (r.device, kind)
+                last = self.last_flag.get(key)
+                if last is None or r.seq - last > self.quiet_s:
+                    out.append(kind)
+                self.last_flag[key] = r.seq
+        if r.alarms:
+            key = (r.device, f"node alarms {r.alarms}")
+            if key not in self.last_flag or r.seq - self.last_flag[key] > self.quiet_s:
+                out.append(f"node alarms {r.alarms} (state {r.state})")
+            self.last_flag[key] = r.seq
+        return out

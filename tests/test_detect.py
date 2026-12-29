@@ -44,3 +44,16 @@ def test_rate_catches_a_leak_not_a_level():
     hits = flags(detect.Rate(detect.Threshold(low=-12.0), 60), level)
     assert hits and hits[0] > 400
     assert flags(detect.Rate(detect.Threshold(low=-12.0), 60), [500.0] * 400 + [100.0] * 100) == list(range(400, 460))
+
+
+def test_alerts_fire_once_per_episode():
+    from ingest.record import Reading
+    a = detect.Alerts(quiet_s=300)
+    fired = []
+    for seq in range(2000):
+        temp = 24.0 if 500 <= seq < 1500 else 24.0 + (seq % 7) / 10  # stuck from 500 to 1499
+        r = Reading("n", 1, seq, seq * 1000, 0, {"temp_c": temp, "humidity_pct": 60.0,
+                    "tank_level_mm": 500.0, "light_raw": 0.0}, 0, 0, False, False, 0)
+        fired += [(seq, t) for t in a.update(r)]
+    assert [t for _, t in fired] == ["temperature sensor fault (jump or stuck)"]
+    assert 790 <= fired[0][0] <= 800
