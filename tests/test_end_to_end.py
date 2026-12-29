@@ -31,9 +31,9 @@ def test_outage_longer_than_the_buffer_is_explained_not_silent(broker):
     ing = Ingestor("127.0.0.1", broker)
     ing.start()
     time.sleep(0.3)
-    # A 20-minute outage against a 12-minute buffer: readings must be dropped, and said so.
+    # A 20-minute outage against a 15-minute buffer: readings must be dropped, and said so.
     node = run_node(broker, "--hours", "0.5", "--outage", "300:1200")
-    assert node["dropped"] >= 480
+    assert node["dropped"] >= 300
     wait_for(lambda: ing.report().get("node01/boot1", {}).get("received", 0) >= 1800 - node["dropped"])
     ing.stop()
     rep = ing.report()["node01/boot1"]

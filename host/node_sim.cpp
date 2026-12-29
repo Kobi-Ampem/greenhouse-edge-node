@@ -21,8 +21,9 @@ namespace {
 
 // One reading a second. A 10-minute outage needs more than 600 slots: the node reconnects up
 // to one backoff cap (32 s) after the network returns, and the buffer keeps filling meanwhile
-// (docs/LOG.md). The default is set by experiment 2; --buffer picks another compiled size.
-constexpr std::size_t kDefaultBuffer = 720;
+// (docs/LOG.md). Experiment 2: 900 slots (49 KB) survive outages up to about 14.5 minutes,
+// the 10-minute target with margin. --buffer picks another compiled size.
+constexpr std::size_t kDefaultBuffer = 900;
 
 struct Outage {
   uint32_t from_s, to_s;

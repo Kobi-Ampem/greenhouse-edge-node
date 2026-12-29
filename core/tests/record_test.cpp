@@ -68,3 +68,7 @@ TEST(Record, TooSmallABufferGivesZero) {
   Record r;
   for (std::size_t n = 0; n < 40; n++) EXPECT_EQ(json(r, n), "") << n;
 }
+
+// Buffer RAM is slots x this size (experiment 2). Padding included: a uint32 before the int64
+// costs 4 bytes, so a field reordering shows up here.
+TEST(Record, SizeIsKnown) { EXPECT_EQ(sizeof(Record), 56u); }
