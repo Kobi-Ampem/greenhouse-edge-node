@@ -193,3 +193,8 @@ tank_level_mm
   0 false alarms a day, stuck sensors in 5 minutes, spikes in 4 s. Tank, the rate limit of 20 mm a
   minute. The z-score and EWMA detectors add nothing on these faults without false alarms; they
   stay in the code for the comparison.
+
+**Firmware check (day 4).** With the 900-slot buffer, Wi-Fi and every task, the ESP32 build uses
+96.6 KB of its 327.7 KB of static RAM (29.5%) and 792 KB of 1,310 KB of flash. A 1,200-slot
+buffer would add 16.8 KB and still fit; 900 stays the choice (the 10-minute target with about 45%
+margin), and the measured headroom is noted for v2.
