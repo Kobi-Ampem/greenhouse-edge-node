@@ -1,0 +1,7 @@
+# ninja log v7
+2	9	1796217334392416295	/home/aang/afia/Projects/ms-profile-projects/_workshop/greenhouse-edge-node/build-rel/CMakeFiles/cmake.verify_globs	23c3fc7b83df6177
+10	629	1796217334400416113	CMakeFiles/control-sweep.dir/host/experiments/control_sweep.cpp.o	58b76f0030ef080e
+630	660	1796217335021159551	control-sweep	1d96e7416a220fe4
+2	10	1796217368941639777	/home/aang/afia/Projects/ms-profile-projects/_workshop/greenhouse-edge-node/build-rel/CMakeFiles/cmake.verify_globs	23c3fc7b83df6177
+11	806	1796217368950639577	CMakeFiles/control-sweep.dir/host/experiments/control_sweep.cpp.o	58b76f0030ef080e
+806	855	1796217369745621896	control-sweep	1d96e7416a220fe4

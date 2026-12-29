@@ -38,3 +38,7 @@ gtest_discover_tests(core_tests)
 # The node on Linux: the same core against the greenhouse model and a real MQTT broker.
 add_executable(node-sim host/node_sim.cpp)
 target_link_libraries(node-sim PRIVATE gh_core gh_warnings)
+
+# Experiments (experiments/RESULTS.md).
+add_executable(control-sweep host/experiments/control_sweep.cpp)
+target_link_libraries(control-sweep PRIVATE gh_core gh_warnings)
