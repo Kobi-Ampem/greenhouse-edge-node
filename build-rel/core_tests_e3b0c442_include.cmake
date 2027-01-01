@@ -1,5 +1,0 @@
-if(EXISTS "/home/aang/afia/Projects/ms-profile-projects/_workshop/greenhouse-edge-node/build-rel/core_tests_e3b0c442_tests.cmake")
-  include("/home/aang/afia/Projects/ms-profile-projects/_workshop/greenhouse-edge-node/build-rel/core_tests_e3b0c442_tests.cmake")
-else()
-  add_test(core_tests_NOT_BUILT core_tests_NOT_BUILT)
-endif()

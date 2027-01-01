@@ -1,7 +1,0 @@
-{
-	"InstallScripts" : 
-	[
-		"/home/aang/afia/Projects/ms-profile-projects/_workshop/greenhouse-edge-node/build-rel/_deps/googletest-subbuild/cmake_install.cmake"
-	],
-	"Parallel" : false
-}
